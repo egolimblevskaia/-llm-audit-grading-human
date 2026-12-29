@@ -3,8 +3,9 @@
 // How to keep the wording and the results in step with the package: human_study/README.md. The page has no rule of its own: OUTCOME
 // (items.js) is a generated table with one result per combination of the three fields.
 
-// Developer mode: open the page with ?dev to get a tiny button that skips instructions, examples and test (recorded as "skipped").
-const DEV = new URLSearchParams(location.search).has("dev");
+// The organiser (grader id "elena") gets a tiny button that skips instructions, examples and test (recorded as "skipped").
+// Everyone else goes through them once; a grader who comes back (same browser or an answer file) continues where they stopped.
+const SKIPPER = "elena";
 const SETS = ["A", "B", "C"];
 const LINK = SETS.find((s) => s === (new URLSearchParams(location.search).get("set") || "").toUpperCase());      // the set of the link, if any
 const PASS_MARK = null;            // e.g. 8: this many correct test answers are needed for the study. null: the score is only shown
@@ -193,8 +194,8 @@ function render() {
   }));
   if (!S) return start();
   ({ instructions, examples, test, study })[S.step]();
-  if (DEV && S.step !== "study") main.append(el("p", { class: "devskip" }, el("button", { type: "button", onclick: () => {
-    S.skipped = new Date().toISOString(); go("study"); } }, "skip to reports (dev)")));
+  if (S.grader === SKIPPER && S.step !== "study") main.append(el("p", { class: "devskip" }, el("button", { type: "button", onclick: () => {
+    S.skipped = new Date().toISOString(); go("study"); } }, "skip to reports")));
 }
 function start() {
   const err = el("p", { class: "error", role: "alert" });
