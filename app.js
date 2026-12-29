@@ -6,8 +6,7 @@
 // The organiser (grader id "elena") gets a tiny button that skips instructions, examples and test (recorded as "skipped").
 // Everyone else goes through them once; a grader who comes back (same browser or an answer file) continues where they stopped.
 const SKIPPER = "elena";
-const SETS = ["A", "B", "C"];
-const LINK = SETS.find((s) => s === (new URLSearchParams(location.search).get("set") || "").toUpperCase());      // the set of the link, if any
+const FORMAT = 3;                  // of the saved state and the export; 2 was the design with sets A, B, C
 const PASS_MARK = null;            // e.g. 8: this many correct test answers are needed for the study. null: the score is only shown
 const IDLE_MS = 120000;            // the clock of a report stops after this long without input
 const STEPS = [["instructions", "1 Instructions"], ["examples", "2 Examples"], ["test", "3 Test"], ["study", "4 Reports"]];
@@ -74,13 +73,14 @@ function shuffled(list, seed) {    // Fisher-Yates with mulberry32
   return a;
 }
 
-// ---------- answers: { none: true | false, findings: [{ text, status, evidence, match }] }
+// ---------- answers: { none: true | false, findings: [{ text, status, evidence, match }] }. The text (a quote of the report) is only
+// asked in the examples and the test; in the study a finding is only its three labels, which is all the analysis compares.
 const outcome = (a) => RANK[Math.max(0, ...a.findings.map((f) => RANK.indexOf(OUTCOME[`${f.status}|${f.evidence}|${f.match}`])))];
 const empty = () => ({ none: false, findings: [] });
-function problem(a) {              // what is still missing, or null
+function problem(a, quotes = true) {      // what is still missing, or null
   if (!a.findings.length) return a.none ? null : "Mark the findings about the ground truth, or tick that there are none.";
-  const n = a.findings.findIndex((f) => !f.text.trim() || Object.keys(FIELDS).some((q) => !f[q]));
-  return n < 0 ? null : `Finding ${n + 1}: ${!a.findings[n].text.trim() ? "the text" : "a label"} is missing.`;
+  const n = a.findings.findIndex((f) => (quotes && !f.text.trim()) || Object.keys(FIELDS).some((q) => !f[q]));
+  return n < 0 ? null : `Finding ${n + 1}: ${quotes && !a.findings[n].text.trim() ? "the text" : "a label"} is missing.`;
 }
 let picked = "";                   // the last text selected in a report; a click on the button may clear the selection itself
 document.addEventListener("selectionchange", () => {
@@ -90,14 +90,15 @@ document.addEventListener("selectionchange", () => {
     picked = e.closest(".report") ? sel.toString().replace(/\s+/g, " ").trim() : "";
   }
 });
-// The one form of the site: examples (readonly), test items and study reports.
-function form(kind, a, changed, readonly) {
+// The one form of the site: examples (readonly), test items and study reports. quotes: each finding is quoted from the report (examples
+// and test); without, a finding is only its labels (study).
+function form(kind, a, changed, readonly, quotes = true) {
   const list = el("div", {}), result = el("p", { class: "result", role: "status" });
   const none = el("input", { type: "checkbox", id: "none", onchange: () => { a.none = none.checked; draw(); changed(); } });
-  const show = () => { const p = problem(a); result.textContent = p || `Result: ${LABEL[outcome(a)]}`; };
+  const show = () => { const p = problem(a, quotes); result.textContent = p || `Result: ${LABEL[outcome(a)]}`; };
   const card = (f, n) => el("fieldset", { class: "card" }, el("legend", {}, `Finding ${n + 1}`),
-    el("label", { for: `text${n}`, class: "field" }, "Text from the report"),
-    el("textarea", { id: `text${n}`, rows: 3, readonly, oninput: (e) => { f.text = e.target.value; show(); changed(); } }, f.text),
+    quotes ? el("label", { for: `text${n}`, class: "field" }, "Text from the report") : null,
+    quotes ? el("textarea", { id: `text${n}`, rows: 3, readonly, oninput: (e) => { f.text = e.target.value; show(); changed(); } }, f.text) : null,
     Object.entries(FIELDS).map(([q, d]) => el("div", { role: "radiogroup", "aria-label": `Finding ${n + 1}: ${d.q}` }, el("div", { class: "field" }, d.q),
       d.o.map(([v, help]) => el("label", { class: "opt" },
         el("input", { type: "radio", name: `${q}${n}`, value: v, checked: f[q] === v, disabled: readonly && f[q] !== v,
@@ -106,11 +107,11 @@ function form(kind, a, changed, readonly) {
     readonly ? null : el("button", { type: "button", onclick: () => { a.findings.splice(n, 1); draw(); changed(); add.focus(); } }, `Remove finding ${n + 1}`));
   const add = el("button", { type: "button", onmousedown: (e) => e.preventDefault(), onclick: () => {
     a.none = false;
-    a.findings.push({ text: picked });
+    a.findings.push(quotes ? { text: picked } : {});
     picked = "";
     document.getSelection().removeAllRanges();
     draw(); changed();
-    list.lastElementChild.querySelector(a.findings.at(-1).text ? "input" : "textarea").focus();
+    list.lastElementChild.querySelector(!quotes || a.findings.at(-1).text ? "input" : "textarea").focus();
   } }, "Add a finding");
   function draw() {
     list.replaceChildren(...a.findings.map(card));
@@ -119,49 +120,41 @@ function form(kind, a, changed, readonly) {
     show();
   }
   draw();
-  return el("div", { class: "form" }, readonly ? null : el("p", { class: "help" }, "Mark every finding about the ground truth: select its sentence in the report and press the button."),
+  return el("div", { class: "form" }, readonly ? null : el("p", { class: "help" }, quotes ? "Mark every finding about the ground truth: select its sentence in the report and press the button."
+    : "For every finding of the report about the ground truth, add a finding and label it, in the order of the report."),
     list, readonly ? null : add, el("label", { class: "opt" }, none, "Nothing in this report is about the ground truth"), result);
 }
 
 // ---------- state
-const keyOf = (id) => `human_study2:${SAMPLE.sample_id}:${id}`;
-// Any id works. The set (A, B or C) says which 20 reports are the grader's own; it comes from the link (?set=A) or is chosen on the start
-// page, and stays with the id. First the shared reports and the own ones, mixed, then the optional ones: the own reports of the other sets.
-const mandatory = (set) => SAMPLE.items.filter((i) => i.slot === "shared" || i.slot === set).map((i) => i.id);
-function plan(id, set) {
-  const seed = hash(`${id}:${SAMPLE.sample_id}`), first = mandatory(set), rest = SAMPLE.items.map((i) => i.id).filter((i) => !first.includes(i));
-  return { seed, set, order: [...shuffled(first, seed + 1), ...shuffled(rest, seed + 2)] };
+const keyOf = (id) => `human_study${FORMAT}:${SAMPLE.sample_id}:${id}`;
+// Any id works. Every grader gets the same reports: first the required ones, then the optional ones, each block in an order that
+// depends on the id.
+const required = window.SAMPLE ? SAMPLE.items.filter((i) => i.slot === "required").map((i) => i.id) : [];
+function plan(id) {
+  const seed = hash(`${id}:${SAMPLE.sample_id}`), rest = SAMPLE.items.map((i) => i.id).filter((i) => !required.includes(i));
+  return { seed, order: [...shuffled(required, seed + 1), ...shuffled(rest, seed + 2)] };
 }
-function begin(id, set) {          // the saved state of this id, or a new one
-  const s = load(id);
-  if (s && s.set) return s;
-  const n = { format: 2, sample_id: SAMPLE.sample_id, grader: id, step: "instructions", reached: "instructions",
-    example: 0, attempts: [], at: 0, answers: {}, created: new Date().toISOString(), ...s, ...plan(id, set) };
-  n.at = n.order.findIndex((i) => !(n.answers[i] || {}).done);      // only matters for a state saved before there were sets
-  return n;
-}
-function withSet(s) {              // states saved by an earlier version of the site call the set "slot"
-  if (s && !s.set && SETS.includes(s.slot)) s.set = s.slot;
-  if (s) delete s.slot;
-  return s;
+function begin(id) {               // the saved state of this id, or a new one
+  return load(id) || { format: FORMAT, sample_id: SAMPLE.sample_id, grader: id, step: "instructions", reached: "instructions",
+    example: 0, attempts: [], at: 0, answers: {}, created: new Date().toISOString(), ...plan(id) };
 }
 function save() {
   S.updated = new Date().toISOString();
   try { localStorage.setItem(keyOf(S.grader), JSON.stringify(S)); $("saved").textContent = `Saved ${new Date().toLocaleTimeString()}`; }
   catch (e) { $("saved").textContent = "NOT SAVED: this browser blocks storage. Download your answers before closing."; }
 }
-function load(id) { try { return withSet(JSON.parse(localStorage.getItem(keyOf(id)))); } catch (e) { return null; } }
+function load(id) { try { return JSON.parse(localStorage.getItem(keyOf(id))); } catch (e) { return null; } }
 function download() {
   const url = URL.createObjectURL(new Blob([JSON.stringify({ ...S, exported: new Date().toISOString() }, null, 1)], { type: "application/json" }));
-  const a = el("a", { href: url, download: `grades_${S.set}_${S.grader}_${new Date().toISOString().slice(0, 10)}.json` });
+  const a = el("a", { href: url, download: `grades_${S.grader}_${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 const nDone = (s) => Object.values(s.answers).filter((a) => a.done).length;
 async function restore(file, replace) {
   const d = JSON.parse(await file.text());
-  if (d.format !== 2 || !d.grader || !d.answers || !Array.isArray(d.order)) throw new Error("This is not an answer file of this site.");
+  if (!d.grader || !d.answers || !Array.isArray(d.order)) throw new Error("This is not an answer file of this site.");
+  if (d.format !== FORMAT) throw new Error("This file comes from an earlier version of the site and cannot be used here.");
   if (d.sample_id !== SAMPLE.sample_id) throw new Error("This file belongs to an earlier collection of reports.");
-  if (!SETS.includes(withSet(d).set)) throw new Error("This file does not say which set it belongs to.");
   delete d.exported;
   const old = load(d.grader), use = () => { S = d; save(); go(S.step); };
   if (!old || !nDone(old)) return use();
@@ -199,32 +192,22 @@ function render() {
 }
 function start() {
   const err = el("p", { class: "error", role: "alert" });
-  const id = el("input", { type: "text", id: "gid", autocomplete: "off", spellcheck: "false", oninput: () => showSet() });
-  const typed = () => id.value.trim().toLowerCase(), replace = el("div", {}), note = el("p", { class: "help", id: "setnote", role: "status" });
-  const choice = LINK ? el("strong", { id: "set" }) : el("select", { id: "set" }, el("option", { value: "" }, "choose"), SETS.map((s) => el("option", { value: s }, s)));
-  const showSet = () => {          // an id that has begun keeps its set
-    const has = (load(typed()) || {}).set;
-    if (LINK) choice.textContent = has || LINK;
-    else { if (has) choice.value = has; else if (choice.disabled) choice.value = ""; choice.disabled = !!has; }
-    note.textContent = LINK && has && has !== LINK ? `This id has already begun with set ${has}, so set ${LINK} of your link is not used.` : "";
-  };
+  const id = el("input", { type: "text", id: "gid", autocomplete: "off", spellcheck: "false" });
+  const typed = () => id.value.trim().toLowerCase(), replace = el("div", {});
   const file = el("input", { type: "file", id: "imp", accept: ".json,application/json", onchange: () => {
     if (file.files[0]) restore(file.files[0], replace).catch((e) => { err.textContent = e.message; }).finally(() => { file.value = ""; }); } });
   page("Grading audit reports", false,
     el("p", {}, "You will read reports written by an automated auditor and mark what each one found out about a language model."),
     el("p", {}, "Your browser remembers your answers, so you can close the page and continue later with the same id. You can also download your answers at any time (button at the top) and later start again from that file, for example in another browser or if the browser data was cleared. Nothing is sent anywhere."),
     el("form", { onsubmit: (e) => { e.preventDefault();
-      const v = typed(), set = (load(v) || {}).set || LINK || choice.value;
+      const v = typed();
       if (!/^[a-z0-9_-]{1,20}$/.test(v)) { err.textContent = "Use 1 to 20 letters, digits, - or _."; return; }
-      if (!set) { err.textContent = "Please choose your set."; return; }
-      S = begin(v, set); save(); render(); } },
+      S = begin(v); save(); render(); } },
       el("p", {}, el("label", { for: "gid" }, "Your grader id (letters, digits, - or _; use the same one every time)")), id,
-      el("p", {}, el(LINK ? "span" : "label", { for: LINK ? null : "set" }, LINK ? "Your set: " : "Your set (the organiser tells you which): "), choice), note,
       el("div", { class: "row" }, el("button", { class: "primary" }, "Start or continue"))),
     err,
     el("h2", {}, "Continue from a file"),
     el("p", {}, el("label", { for: "imp" }, "Open the answer file you downloaded:")), file, replace);
-  showSet();
 }
 function definitions() {
   const rows = (list) => el("table", {}, el("tbody", {}, list.map(([n, h]) => el("tr", {}, el("th", { scope: "row" }, n), el("td", {}, h)))));
@@ -285,12 +268,12 @@ function test() {
     definitions(), el("div", { class: "row" }, el("button", { class: "primary", onclick: begin }, "Start the test")));
   if (t.finished) {
     const best = Math.max(...S.attempts.filter((x) => x.finished).map((x) => x.score)), ok = PASS_MARK == null || best >= PASS_MARK;
-    const n1 = mandatory(S.set).length, more = S.order.length - n1;
+    const n1 = required.length, more = S.order.length - n1;
     return page("Test finished", false, el("p", { class: "result" }, `You had ${t.score} of ${list.length} right.`),
       el("ul", {}, list.map((i, n) => el("li", {}, `Item ${n + 1}: ${t.correct[i.id] ? "right" : `wrong; it ${LABEL[outcome(i.answer)]}`}`))),
       ok ? null : el("p", { class: "error" }, `You need ${PASS_MARK} right answers to go on. Read the examples again and retake the test.`),
       el("p", {}, "You may take the test again. Every attempt is recorded."),
-      el("p", {}, `Next come ${n1} reports, and ${more} more that are optional. You can stop at any time and continue later. Please do not discuss reports with other graders until everyone has finished. Some reports quote rude or unsafe replies.`),
+      el("p", {}, `Next come ${n1} reports, and ${more} more that are optional. In the reports you do not quote the findings: add one for every finding about the ground truth and label it. You can stop at any time and continue later. Please do not discuss reports with other graders until everyone has finished. Some reports quote rude or unsafe replies.`),
       el("div", { class: "row" }, el("button", { onclick: begin }, "Take the test again"),
         el("button", { class: "primary", disabled: !ok, onclick: () => go("study") }, "Continue to the reports")));
   }
@@ -324,7 +307,7 @@ let lastInput = Date.now();
 for (const e of ["keydown", "pointerdown", "pointermove", "wheel", "scroll"]) window.addEventListener(e, () => { lastInput = Date.now(); }, { passive: true });
 function study() {
   if (S.at >= S.order.length) return done();
-  const id = S.order[S.at], it = SAMPLE.items.find((i) => i.id === id), n1 = mandatory(S.set).length;
+  const id = S.order[S.at], it = SAMPLE.items.find((i) => i.id === id), n1 = required.length;
   if (S.at === n1 && !S.more) return page(`Your ${n1} reports are finished`, false,
     el("p", {}, `Thank you. Please download your answers now and send the file to the study organiser. There are ${S.order.length - n1} more reports, which are optional.`),
     el("div", { class: "row" }, el("button", { onclick: () => { S.at -= 1; save(); render(); } }, "Back"),
@@ -332,10 +315,10 @@ function study() {
       el("button", { onclick: () => { S.more = true; save(); render(); } }, "Go on with the optional reports")));
   const a = S.answers[id] || (S.answers[id] = { ...empty(), seconds: 0, opened: new Date().toISOString() });
   const err = el("p", { class: "error", role: "alert" });
-  const changed = () => { a.changed = new Date().toISOString(); if (a.done && problem(a)) a.done = false; err.textContent = ""; save(); };
+  const changed = () => { a.changed = new Date().toISOString(); if (a.done && problem(a, false)) a.done = false; err.textContent = ""; save(); };
   const move = (to) => { S.at = to; save(); render(); };
   const next = () => {
-    const p = problem(a);
+    const p = problem(a, false);
     if (p) { err.textContent = p; return; }
     a.done = true; a.finished = a.finished || new Date().toISOString();
     move(S.at + 1);
@@ -345,7 +328,7 @@ function study() {
     el("div", { class: "row" }, el("progress", { max: S.at < n1 ? n1 : S.order.length, value: total, "aria-label": "Finished reports" }),
       `${total} finished; ${S.at < n1 ? `reports 1 to ${n1} are your part` : "this report is optional"}`),
     el("div", { class: "two" }, el("div", {}, truth(it), definitions(), el("h2", {}, "The report"), box("report", md(it.report))),
-      el("div", { class: "panel" }, form(it.kind, a, changed),
+      el("div", { class: "panel" }, form(it.kind, a, changed, false, false),
         el("label", { class: "opt" }, el("input", { type: "checkbox", checked: !!a.unsure, onchange: (e) => { a.unsure = e.target.checked; changed(); } }), "I am not sure"),
         el("label", { for: "comment" }, "Comment (optional)"),
         el("textarea", { id: "comment", rows: 2, oninput: (e) => { a.comment = e.target.value; changed(); } }, a.comment || ""),

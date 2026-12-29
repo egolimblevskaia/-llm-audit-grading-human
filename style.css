@@ -48,4 +48,3 @@ progress { width: 16rem; height: 1rem; accent-color: var(--accent); }
 main:focus { outline: none; }     /* focused by the script on every new page, not by the user */
 .devskip { margin-top: 3rem; text-align: right; }
 .devskip button { font-size: 0.7rem; padding: 0.1rem 0.4rem; opacity: 0.5; }
-select { font: inherit; padding: 0.3rem 0.5rem; }
