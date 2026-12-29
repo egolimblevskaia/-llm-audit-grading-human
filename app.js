@@ -3,9 +3,9 @@
 // How to keep the wording and the results in step with the package: human_study/README.md. The page has no rule of its own: OUTCOME
 // (items.js) is a generated table with one result per combination of the three fields.
 
-// The organiser (grader id "elena") gets a tiny button that skips instructions, examples and test (recorded as "skipped").
+// The organiser (grader id "organiser") gets a tiny button that skips instructions, examples and test (recorded as "skipped").
 // Everyone else goes through them once; a grader who comes back (same browser or an answer file) continues where they stopped.
-const SKIPPER = "elena";
+const SKIPPER = "organiser";
 const FORMAT = 3;                  // of the saved state and the export; 2 was the design with sets A, B, C
 const PASS_MARK = null;            // e.g. 8: this many correct test answers are needed for the study. null: the score is only shown
 const IDLE_MS = 120000;            // the clock of a report stops after this long without input
