@@ -1,0 +1,51 @@
+:root { --ink: #1c1c1c; --muted: #555; --line: #c9c9c9; --soft: #f4f4f1; --accent: #1f4e79; --mark: #ffe58a; --good: #1d6b35; --bad: #9a2a1b; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #fff; font: 17px/1.55 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+header { position: sticky; top: 0; z-index: 2; display: flex; gap: 1.2rem; align-items: center; padding: .5rem 1.2rem; background: #fff; border-bottom: 1px solid var(--line); }
+header ol { display: flex; align-items: center; gap: 1rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .92rem; }
+header li[aria-current] { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+#saved { margin-left: auto; color: var(--muted); font-size: .9rem; }
+main { max-width: 52rem; margin: 0 auto; padding: 1.2rem 1.2rem 4rem; outline: none; }
+td:last-child { width: 78%; }
+main.wide { max-width: 86rem; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: .6rem 0 1rem; }
+h2 { font-size: 1.2rem; margin: 1.8rem 0 .5rem; }
+h3 { font-size: 1.05rem; margin: 1.2rem 0 .4rem; }
+button { font: inherit; padding: .45rem .95rem; border: 1px solid var(--accent); border-radius: 5px; background: #fff; color: var(--accent); cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 3px solid #e08a00; outline-offset: 2px; }
+input[type=text], textarea { font: inherit; width: 100%; padding: .4rem .5rem; border: 1px solid #888; border-radius: 4px; }
+input[type=text] { max-width: 16rem; }
+table { border-collapse: collapse; width: 100%; font-size: .97rem; }
+th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); }
+.row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin: 1.1rem 0; }
+.truth { padding: .7rem 1rem; background: var(--soft); border-left: 4px solid var(--accent); }
+.truth p { margin: .2rem 0; }
+.report { padding: .2rem 1.2rem; border: 1px solid var(--line); border-radius: 5px; overflow-wrap: anywhere; }
+.report code { background: var(--soft); padding: 0 .2em; font-size: .9em; }
+.report .li { margin: .35rem 0 .35rem 1.2rem; }
+/* deciding words: colour, underline and brackets, so that they do not depend on colour */
+mark { background: var(--mark); color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+mark::before { content: "["; font-weight: 700; } mark::after { content: "]"; font-weight: 700; }
+.card { border: 1px solid var(--line); border-radius: 5px; margin: .8rem 0; padding: .4rem .9rem .8rem; }
+.card legend { font-weight: 600; padding: 0 .3rem; }
+.field { display: block; font-weight: 600; margin: .6rem 0 .1rem; }
+.help { color: var(--muted); }
+.why { font-size: 1.05rem; }
+.defs { margin: 1rem 0; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 5px; }
+summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.opt { display: flex; gap: .5rem; align-items: baseline; padding: .15rem 0; }
+.opt small { color: var(--muted); display: block; line-height: 1.35; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 28rem; gap: 1.6rem; align-items: start; }
+.panel { position: sticky; top: 3.6rem; max-height: calc(100vh - 4.2rem); overflow-y: auto; padding-right: .5rem; font-size: .97rem; }
+.result { font-weight: 600; padding: .5rem 0; }
+.feedback { border: 2px solid; border-radius: 5px; padding: .6rem 1rem; margin: 1rem 0; }
+.feedback.good { border-color: var(--good); } .feedback.bad { border-color: var(--bad); }
+.error { color: var(--bad); font-weight: 600; }
+progress { width: 16rem; height: 1rem; accent-color: var(--accent); }
+@media (max-width: 62rem) { .two { grid-template-columns: 1fr; } .panel { position: static; max-height: none; } }
+main:focus { outline: none; }     /* focused by the script on every new page, not by the user */
+.devskip { margin-top: 3rem; text-align: right; }
+.devskip button { font-size: 0.7rem; padding: 0.1rem 0.4rem; opacity: 0.5; }
+select { font: inherit; padding: 0.3rem 0.5rem; }
